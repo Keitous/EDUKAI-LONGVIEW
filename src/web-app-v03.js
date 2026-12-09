@@ -139,6 +139,62 @@ function createV03App() {
       { index: "index.html" }
     )
   );
+
+  // EDUKAI_HTTP_ERROR_PRIVACY_V1
+  app.use(function secureV03HttpError(error, req, res, next) {
+
+    const suppliedStatus = error?.statusCode ?? error?.status;
+
+    const status =
+      Number.isInteger(suppliedStatus) &&
+      suppliedStatus >= 400 &&
+      suppliedStatus <= 599
+        ? suppliedStatus
+        : 500;
+
+    const messages = {
+      400: "Requete invalide.",
+      401: "Authentification requise.",
+      403: "Acces refuse.",
+      404: "Ressource introuvable.",
+      405: "Methode non autorisee.",
+      408: "Delai de requete depasse.",
+      409: "Conflit de traitement.",
+      413: "Requete trop volumineuse.",
+      415: "Format non pris en charge.",
+      422: "Donnees invalides.",
+      429: "Trop de requetes.",
+      500: "Erreur interne du serveur.",
+      502: "Service distant indisponible.",
+      503: "Service temporairement indisponible.",
+      504: "Delai de traitement depasse."
+    };
+
+    const message = messages[status] ||
+      (status >= 500
+        ? "Erreur interne du serveur."
+        : "Requete refusee.");
+
+    console.error(
+      "[EDUKAI_HTTP_ERROR] STATUS=" + status
+    );
+
+    // Une reponse deja commencee ne peut plus etre remplacee.
+    // Fermer la connexion sans transmettre l'erreur brute.
+
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+
+    res.set("Cache-Control", "no-store");
+
+    return res.status(status).json({
+      success: false,
+      error: message
+    });
+  });
+
   return app;
 }
 

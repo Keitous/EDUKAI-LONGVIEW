@@ -1,5 +1,61 @@
 "use strict";
 
+/* Deconnexion Cloud : la session serveur fait autorite. */
+const __edukaiCloudLogoutV03 = (() => {
+
+    let pending = null;
+
+    return function logoutCloud() {
+
+        if (pending) return pending;
+
+        pending = Promise.resolve().then(async () => {
+
+            const response = await fetch("/api/v03/logout", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+                body: JSON.stringify({}),
+                cache: "no-store",
+                redirect: "error"
+            });
+
+            if (!response.ok) {
+                throw new Error("LOGOUT_HTTP_FAILED");
+            }
+
+            const result = await response.json();
+
+            if (!result || result.loggedOut !== true) {
+                throw new Error("LOGOUT_NOT_CONFIRMED");
+            }
+
+            window.location.replace("/nairobi-excellence/nairobi-login.html");
+
+            return true;
+
+        }).catch(() => {
+
+            // Ne pas simuler une deconnexion serveur reussie.
+            window.alert(
+                "Déconnexion non confirmée. Veuillez réessayer. " +
+                "/ Sign-out not confirmed. Please try again."
+            );
+
+            return false;
+
+        }).finally(() => {
+            pending = null;
+        });
+
+        return pending;
+    };
+})();
+
+
 (() => {
   const api = window.NairobiV03API;
   const trigger = document.getElementById("nairobi-teacher-trigger");
@@ -13,7 +69,7 @@
     return;
   }
 
-  const LOGIN_URL = "./nairobi-login.html";
+  const LOGIN_URL = "/nairobi-excellence/nairobi-login.html";
   const CHECK_INTERVAL_MS = 30000;
 
   let checking = false;

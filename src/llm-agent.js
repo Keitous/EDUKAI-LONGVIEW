@@ -49,6 +49,97 @@ addAuditEvent(
     humanReviewRequired: true
   }
 );
+
+  // EDUKAI_AUDIT_FAILURE_COVERAGE_V1
+
+  let auditSaveAttempted = false;
+  let lastDraftRejected = false;
+  let terminalRejected = false;
+  let mcpClient = null;
+  let externalMCP = null;
+  let transport = null;
+  // EDUKAI_MCP_CLEANUP_BEFORE_AUDIT_V2
+  let cleanupPromise = null;
+
+  function closeMcpOnce() {
+    if (cleanupPromise !== null) {
+      return cleanupPromise;
+    }
+
+    cleanupPromise = (async () => {
+      let cleanupFailed = false;
+  
+      if (externalMCP) {
+  
+        try {
+  
+          await externalMCP.client.close();
+  
+        } catch {
+  
+          cleanupFailed = true;
+          console.error("EXTERNAL_MCP_CLOSE_FAILED");
+        }
+      }
+  
+      if (mcpClient) {
+  
+        try {
+  
+          await mcpClient.close();
+  
+        } catch {
+  
+          cleanupFailed = true;
+          console.error("INTERNAL_MCP_CLOSE_FAILED");
+  
+          if (transport) {
+  
+            try {
+  
+              await transport.close();
+  
+            } catch {
+  
+              console.error("MCP_TRANSPORT_CLOSE_FAILED");
+            }
+          }
+        }
+  
+      } else if (transport) {
+  
+        try {
+  
+          await transport.close();
+  
+        } catch {
+  
+          cleanupFailed = true;
+          console.error("MCP_TRANSPORT_CLOSE_FAILED");
+        }
+      }
+  
+      return !cleanupFailed;
+    })();
+
+    return cleanupPromise;
+  }
+
+  async function persistAuditOnce(status) {
+
+    if (auditSaveAttempted) {
+      throw new Error("AUDIT_DUPLICATE_SAVE_ATTEMPT");
+    }
+
+    auditSaveAttempted = true;
+
+    return await saveAuditSession(
+      auditSession,
+      status
+    );
+  }
+
+  try {
   if (!config.configured) {
     throw new Error("LLM configuration is incomplete.");
   }
@@ -67,6 +158,7 @@ addAuditEvent(
 
   for (const key of [
     "EDUKAI_V03_MODE",
+    "EDUKAI_V03_CLOUD_PROVIDER",
     "PGHOST",
     "PGPORT",
     "PGDATABASE",
@@ -79,23 +171,20 @@ addAuditEvent(
     }
   }
 
-  const transport = new StdioClientTransport({
+  transport = new StdioClientTransport({
     command: process.execPath,
     args: [getLongViewMcpServer(options)],
     env: mcpEnvironment
   });
 
-  const mcpClient = new Client({
+  mcpClient = new Client({
     name: "edukai-longview-llm-agent",
     version: "1.0.0"
   });
 
   await mcpClient.connect(transport);
 
-let externalMCP = null;
-
-try {
-  externalMCP = await connectExternalMCP();
+externalMCP = await connectExternalMCP();
 
   console.log("[EXTERNAL MCP] Filesystem server connected.");
 
@@ -129,7 +218,10 @@ groqTools.push({
     console.log(
       "\n=== EDUKAI AFRICA - LLM + MCP AGENT ==="
     );
-    console.log(`Question: ${question}`);
+    // EDUKAI_CLOUD_CONSOLE_PRIVACY_V1
+    console.log(process.env.EDUKAI_V03_MODE === "nairobi_cloud"
+      ? "Question: [REDACTED]"
+      : `Question: ${question}`);
 
     console.log(
       "\n[MCP TOOLS AVAILABLE TO LLM]"
@@ -402,6 +494,8 @@ THE TEACHER DECIDES.
       const assistantMessage =
         completion.choices[0].message;
 
+      lastDraftRejected = false;
+
       messages.push(assistantMessage);
 
       /*
@@ -418,6 +512,8 @@ THE TEACHER DECIDES.
   );
 
 if (!safetyCheck.safe) {
+
+  lastDraftRejected = true;
   console.log(
     "\n[RESPONSE SAFETY] Final response rejected."
   );
@@ -477,7 +573,9 @@ Requirements:
         );
 
         console.log(
-          assistantMessage.content
+          process.env.EDUKAI_V03_MODE === "nairobi_cloud"
+            ? "[REDACTED: pedagogical response]"
+            : assistantMessage.content
         );
 
         console.log(
@@ -491,6 +589,10 @@ Requirements:
         console.log(
           "Teacher review remains required."
         );
+        if (!(await closeMcpOnce())) {
+          throw new Error("MCP_CLEANUP_FAILED");
+        }
+
 addAuditEvent(
   auditSession,
   "agent_completed",
@@ -500,10 +602,7 @@ addAuditEvent(
   }
 );
 
-saveAuditSession(
-  auditSession,
-  "completed"
-);
+await persistAuditOnce("completed");
         return assistantMessage.content;
       }
 
@@ -549,7 +648,9 @@ saveAuditSession(
         );
 
         console.log(
-          `[ARGUMENTS] ${JSON.stringify(args)}`
+          process.env.EDUKAI_V03_MODE === "nairobi_cloud"
+            ? "[ARGUMENTS] [REDACTED]"
+            : `[ARGUMENTS] ${JSON.stringify(args)}`
         );
 addAuditEvent(
   auditSession,
@@ -668,18 +769,45 @@ addAuditEvent(
       }
     }
 
+    terminalRejected = lastDraftRejected;
+
     throw new Error(
       `Agent stopped after ${maxSteps} steps to prevent an uncontrolled loop.`
     );
-  } finally {
-  try {
-    if (externalMCP) {
-      await externalMCP.client.close();
+
+  } catch (error) {
+
+    await closeMcpOnce();
+
+    if (!auditSaveAttempted) {
+
+      addAuditEvent(
+        auditSession,
+        "agent_failed",
+        {
+          success: false,
+          humanReviewRequired: true,
+          consequentialActionExecuted: false
+        }
+      );
+
+      try {
+
+        await persistAuditOnce(
+          terminalRejected ? "rejected" : "failed"
+        );
+
+      } catch {
+
+        throw new Error("AUDIT_PERSISTENCE_FAILED");
+      }
     }
+
+    throw error;
+
   } finally {
-    await mcpClient.close();
+    await closeMcpOnce();
   }
-}
 }
 
 if (require.main === module) {
@@ -694,7 +822,7 @@ if (require.main === module) {
       );
 
       console.error(
-        error.message || error
+        process.env.EDUKAI_V03_MODE === "nairobi_cloud" ? "AGENT_EXECUTION_ERROR" : (error.message || error)
       );
 
       process.exit(1);
@@ -705,3 +833,4 @@ if (require.main === module) {
 module.exports = {
   runLLMAgent
 };
+// EDUKAI_CLOUD_ERROR_PRIVACY_V1

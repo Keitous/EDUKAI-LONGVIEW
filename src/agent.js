@@ -58,7 +58,21 @@ async function runLongViewAgent(learnerId, language = "fr") {
     const strongest = analysis.strongestImprovement;
 
     if (!strongest) {
-      throw new Error("No strongest improvement could be identified.");
+      const message = language === "en"
+        ? "No positive academic improvement identified. Teacher review is required."
+        : "Aucune progression scolaire positive identifiee. Une validation humaine est necessaire.";
+
+      console.log(message);
+
+      return {
+        learnerId,
+        learnerName: profile.name,
+        language,
+        strongestImprovement: null,
+        evidence: [],
+        recommendation: null,
+        requiresHumanReview: true
+      };
     }
 
     const translatedMetric = t[strongest.metric] || strongest.metric;

@@ -5,10 +5,10 @@ const { assertV03Database } =
     require("./v03-database-mode");
 
 function loadV03HttpConfig() {
-    assertV03Database(process.env.PGDATABASE);
+    const expected = assertV03Database(process.env.PGDATABASE);
 
     return Object.freeze({
-        database: "edukai_v03_nairobi",
+        database: expected.database,
         storage: "postgres_v03"
     });
 }

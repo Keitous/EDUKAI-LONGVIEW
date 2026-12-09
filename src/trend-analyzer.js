@@ -1,4 +1,22 @@
-﻿function analyzeLearnerTrends(learner) {
+const { prepareAcademicChronology, mergeMissingYears } = require("./academic-chronology");
+
+function normalizeLongitudinalValue(rawValue) {
+  if (
+    typeof rawValue !== "number" &&
+    typeof rawValue !== "string"
+  ) return null;
+
+  if (
+    typeof rawValue === "string" &&
+    rawValue.trim() === ""
+  ) return null;
+
+  const value = Number(rawValue);
+
+  return Number.isFinite(value) ? value : null;
+}
+
+function analyzeLearnerTrends(learner) {
   if (
     !learner ||
     !Array.isArray(learner.records) ||
@@ -9,6 +27,8 @@
     );
   }
 
+  const chronology = prepareAcademicChronology(learner.records);
+
   const metrics = [
     "mathematics",
     "science",
@@ -17,17 +37,12 @@
   ];
 
   const trends = metrics.map((metric) => {
-    const observations = learner.records.map((record) => {
+    const observations = chronology.records.map((record) => {
       const rawValue = record[metric];
 
       return {
         year: record.year,
-        value:
-          rawValue === null ||
-          rawValue === undefined ||
-          rawValue === ""
-            ? null
-            : Number(rawValue)
+        value: normalizeLongitudinalValue(rawValue)
       };
     });
 
@@ -37,9 +52,12 @@
         Number.isFinite(observation.value)
     );
 
-    const missingYears = observations
-      .filter((observation) => observation.value === null)
-      .map((observation) => observation.year);
+    const missingYears = mergeMissingYears(
+      chronology.missingYears,
+      observations
+        .filter(observation => observation.value === null)
+        .map(observation => observation.year)
+    );
 
     /*
      * Confidence rules:
@@ -52,7 +70,7 @@
 
     if (validObservations.length >= 2) {
       confidence =
-        validObservations.length === observations.length
+        missingYears.length === 0
           ? "high"
           : "limited";
     }
@@ -136,11 +154,10 @@
     );
 
   const strongestImprovement =
-    comparableAcademicTrends.length > 0
-      ? [...comparableAcademicTrends].sort(
-          (a, b) => b.change - a.change
-        )[0]
-      : null;
+    comparableAcademicTrends
+      .filter((trend) => trend.change > 0)
+      .sort((a, b) => b.change - a.change)[0]
+    || null;
 
   /*
    * Emerging strength:
@@ -194,7 +211,7 @@
   return {
     learnerId: learner.id,
     learnerName: learner.name,
-    yearsAnalyzed: learner.records.map(
+    yearsAnalyzed: chronology.records.map(
       (record) => record.year
     ),
     trends,

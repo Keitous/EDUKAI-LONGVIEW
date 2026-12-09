@@ -6,6 +6,13 @@ const JURY_DATABASE = "edukai_longview_v03_demo_isolee";
 function getV03DatabaseMode() {
     const mode = process.env.EDUKAI_V03_MODE;
 
+    if (
+        mode !== "nairobi_cloud" &&
+        process.env.EDUKAI_V03_CLOUD_PROVIDER
+    ) {
+        throw new Error("Fournisseur cloud interdit en mode local.");
+    }
+
     if (mode === undefined || mode === "") {
         return Object.freeze({
             mode: "normal",
@@ -14,9 +21,17 @@ function getV03DatabaseMode() {
     }
 
     if (mode === "nairobi_cloud") {
+        const provider = process.env.EDUKAI_V03_CLOUD_PROVIDER || "render";
+
+        if (!["render", "neon"].includes(provider)) {
+            throw new Error("EDUKAI V0.3 : fournisseur cloud non autorise.");
+        }
+
         return Object.freeze({
             mode: "nairobi_cloud",
-            database: "edukai_v03_nairobi"
+            database: provider === "neon"
+                ? "neondb"
+                : "edukai_v03_nairobi"
         });
     }
     if (mode === "jury") {

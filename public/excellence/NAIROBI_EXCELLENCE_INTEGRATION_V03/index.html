@@ -7,18 +7,19 @@
   <meta name="color-scheme" content="light">
   <title>EDUKAI AFRICA | LongView Agent</title>
   <link rel="stylesheet" href="./styles.css">
-  <script src="./nairobi-v03-api.js" defer></script>
-<script src="./app.js" defer></script>
-<script src="./nairobi-v03-learners.js" defer></script>
-<script src="./nairobi-v03-question-sync.js" defer></script>
-<script src="./nairobi-v03-kpi.js" defer></script>
-<script src="./nairobi-v03-chart.js" defer></script>
-<script src="./nairobi-v03-recommendations.js" defer></script>
-<script src="./nairobi-v03-analysis-ui.js" defer></script>
-  <script src="./nairobi-v03-longview-report.js" defer></script>
+
+
+
+
+
+
+
+
+
+<script defer src="./nairobi-cloud-session-guard.js"></script>
 </head>
 
-<body>
+<body hidden aria-busy="true">
 <div class="app-shell">
 
   <aside class="sidebar">
@@ -333,7 +334,7 @@
   </article>
   <article class="nd-kpi">
     <span class="nd-kpi-symbol nd-icon-orange"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 7-7 4 4 7-8M15 6h6v6"/></svg></span>
-    <small data-nd-fr="Progression de la moyenne" data-nd-en="Average score improvement">Progression de la moyenne</small>
+    <small data-nd-fr="Variation de la moyenne" data-nd-en="Average score change">Variation de la moyenne</small>
     <strong><span id="nd-average-progress">+13,3</span> <em>pts</em></strong>
     <p data-nd-fr="Trois matières depuis 2023" data-nd-en="Three subjects since 2023">Trois matières depuis 2023</p>
   </article>
@@ -459,8 +460,8 @@
 </main>
   </div>
 </div>
-  <script src="./nairobi-v03-logout.js" defer></script>
-<script src="./nairobi-v03-menu-navigation.js" defer></script>
-  <script src="./nairobi-v03-pages-v2.js" defer></script>
+
+
+
 </body>
 </html>

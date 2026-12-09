@@ -61,7 +61,7 @@
       const change=first!==null&&last!==null?last-first:null;
       const row=document.createElement("tr");
       [name,...values.map(v=>v===null?"—":String(v)),change===null?"—":(change>0?"+":"")+String(change)].forEach((value,i)=>{const td=el("td","",value);td.style.cssText="padding:12px;border-bottom:1px solid #e4ebf5;";if(i===0)td.style.fontWeight="600";row.append(td);});
-      tbody.append(row);metrics.push({name,change,values});
+      tbody.append(row);metrics.push({key,name,change,values});
     });
     table.append(tbody);scroll.append(table);container.append(scroll);
     container.append(el("h4","",t("Progression entre la première et la dernière année","Change from first to last year")));
@@ -72,14 +72,43 @@
       const bar=el("div","");const pct=m.change===null?0:Math.min(100,Math.abs(m.change)/30*100);bar.style.cssText="height:100%;width:"+pct+"%;background:"+(m.change<0?"#c65c4c":"#087f95")+";border-radius:10px;";
       track.append(bar);item.append(label,track);bars.append(item);
     });container.append(bars);
-    const valid=metrics.filter(m=>m.change!==null);
+    const valid=metrics.filter(m=>m.key!=="attendance" && Number.isFinite(m.change));
     if(valid.length){
-      const max=valid.reduce((x,y)=>y.change>x.change?y:x);
-      const min=valid.reduce((x,y)=>y.change<x.change?y:x);
+      const positive=valid.filter(m=>m.change>0); const max=positive.length?Math.max(...positive.map(m=>m.change)):null;
+      const negative=valid.filter(m=>m.change<0); const min=negative.length?Math.min(...negative.map(m=>m.change)):null;
       const summary=el("div","");summary.style.cssText="padding:16px;background:#f0f7fc;border:1px solid #d7e9f6;border-radius:12px;";
       summary.append(el("h4","",t("Synthèse pédagogique","Pedagogical summary")));
-      summary.append(el("p","",t("Plus forte progression : ","Strongest improvement: ")+max.name+" ("+(max.change>0?"+":"")+max.change+")."));
-      summary.append(el("p","",t("Progression la plus faible : ","Lowest improvement: ")+min.name+" ("+(min.change>0?"+":"")+min.change+")."));
+      if(max===null){
+        summary.append(el("p","",t(
+          "Aucune progression positive.",
+          "No positive improvement."
+        )));
+      }else{
+        const names=positive
+          .filter(m=>m.change===max)
+          .map(m=>m.name).join(", ");
+
+        summary.append(el("p","",t(
+          "Plus forte progression : ",
+          "Strongest improvement: "
+        )+names+" (+"+max+" pts)."));
+      }
+
+      if(min===null){
+        summary.append(el("p","",t(
+          "Aucune baisse observée.",
+          "No decline observed."
+        )));
+      }else{
+        const names=negative
+          .filter(m=>m.change===min)
+          .map(m=>m.name).join(", ");
+
+        summary.append(el("p","",t(
+          "Plus forte baisse : ",
+          "Largest decline: "
+        )+names+" ("+min+" pts)."));
+      }
       if(a.teacherReviewRequired)summary.append(el("p","",t("Validation humaine de l'enseignant requise.","Human teacher review required.")));
       container.append(summary);
     }
@@ -89,7 +118,7 @@
     const original=String(value??"");
     if(t("fr","en")!=="en")return original;
     // Normalize only for comparison; never change the original data.
-    const norm=s=>String(s).normalize("NFC").replace(/[\u2018\u2019\u02BC]/g,"'").replace(/\u00a0/g," ").replace(/\s+/g," ").trim().toLowerCase();
+    const norm=s=>String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\u2018\u2019\u02BC]/g,"'").replace(/\u00a0/g," ").replace(/\s+/g," ").trim().toLowerCase();
     const key=norm(original);
     const known=[
       ["Valoriser les progrès en Mathématiques et identifier les pratiques pédagogiques efficaces.","Recognize progress in Mathematics and identify effective teaching practices."],

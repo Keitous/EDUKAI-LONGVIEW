@@ -81,11 +81,30 @@
       valid(s.change)
     );
 
-    const strongest = comparable.length
-      ? comparable.reduce((best, s) =>
-          s.change > best.change ? s : best
-        )
+    const positive = comparable.filter(s => s.change > 0);
+    const negative = comparable.filter(s => s.change < 0);
+
+    const bestChange = positive.length
+      ? Math.max(...positive.map(s => s.change))
       : null;
+
+    const worstChange = negative.length
+      ? Math.min(...negative.map(s => s.change))
+      : null;
+
+    const strongest = bestChange !== null
+      ? positive.filter(s => s.change === bestChange)
+      : worstChange !== null
+        ? negative.filter(s => s.change === worstChange)
+        : [];
+
+    const rankingMode = bestChange !== null
+      ? "improvement"
+      : worstChange !== null
+        ? "decline"
+        : comparable.length
+          ? "stable"
+          : "unavailable";
 
     const firstAverage = average(first);
     const lastAverage = average(last);
@@ -100,30 +119,79 @@
 
     const strongestValue = cards[0].querySelector("strong");
     const strongestDetail = cards[0].querySelector("p");
+    const strongestLabel = cards[0].querySelector("small");
+
+    const captions = {
+      improvement: [
+        "Plus forte progression",
+        "Strongest improvement"
+      ],
+      decline: [
+        "Plus forte baisse",
+        "Largest decline"
+      ],
+      stable: [
+        "Résultats stables",
+        "Stable results"
+      ],
+      unavailable: [
+        "Variation non calculable",
+        "Change unavailable"
+      ]
+    };
+
+    const caption = captions[rankingMode];
+
+    setTranslated(
+      strongestLabel,
+      caption[0],
+      caption[1]
+    );
+
+    const displayedChange = strongest.length
+      ? strongest[0].change
+      : rankingMode === "stable"
+        ? 0
+        : null;
 
     setValue(
       strongestValue,
-      strongest ? signed(strongest.change) + " pts" : "—"
+      valid(displayedChange)
+        ? signed(displayedChange) + " pts"
+        : "—"
     );
 
-    if (strongest) {
-      const names = labels[strongest.subject] || [
-        strongest.subject, strongest.subject
-      ];
+    if (strongest.length) {
+
+      const describe = lang => strongest.map(s => {
+        const names = labels[s.subject] || [
+          s.subject,
+          s.subject
+        ];
+
+        return names[lang] + ": " +
+          format(s.initial) + " → " +
+          format(s.final);
+      }).join(" • ");
 
       setTranslated(
         strongestDetail,
-        `${names[0]} : ${format(strongest.initial)} → ${format(strongest.final)}`,
-        `${names[1]}: ${format(strongest.initial)} → ${format(strongest.final)}`
+        describe(0),
+        describe(1)
       );
+
     } else {
+
       setTranslated(
         strongestDetail,
-        "Progression non calculable",
-        "Improvement unavailable"
+        rankingMode === "stable"
+          ? "Aucune variation académique observée"
+          : "Données comparables insuffisantes",
+        rankingMode === "stable"
+          ? "No academic change observed"
+          : "Insufficient comparable data"
       );
     }
-
     const mathValue = cards[1].querySelector("strong");
     const mathLabel = cards[1].querySelector("small");
 
@@ -155,6 +223,12 @@
 
     const progress = document.getElementById("nd-average-progress");
     const progressValue = cards[3].querySelector("strong");
+    setTranslated(
+      cards[3].querySelector("small"),
+      "Variation de la moyenne",
+      "Average score change"
+    );
+
 
     if (progress) {
       progress.textContent = signed(difference, 1);

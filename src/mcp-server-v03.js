@@ -103,7 +103,7 @@ server.registerTool(
         content: [
           {
             type: "text",
-            text: `Unable to analyze ${learnerId}: ${error.message}`
+            text: process.env.EDUKAI_V03_MODE === "nairobi_cloud" ? "Unable to analyze learner." : `Unable to analyze ${learnerId}: ${error.message}`
           }
         ],
         isError: true
@@ -165,7 +165,7 @@ server.registerTool(
         content: [
           {
             type: "text",
-            text: `Unable to retrieve evidence: ${error.message}`
+            text: process.env.EDUKAI_V03_MODE === "nairobi_cloud" ? "Unable to retrieve evidence." : `Unable to retrieve evidence: ${error.message}`
           }
         ],
         isError: true
@@ -182,6 +182,8 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error("Fatal MCP server error:", error);
+  console.error("Fatal MCP server error:", process.env.EDUKAI_V03_MODE === "nairobi_cloud" ? "MCP_STARTUP_ERROR" : error);
   process.exit(1);
 });
+
+// EDUKAI_CLOUD_ERROR_PRIVACY_V1

@@ -22,3 +22,10 @@ demo-video/
 
 # Sauvegardes locales de gitignore
 .gitignore.before-*.bak
+
+# Protection migration EDUKAI Neon
+secrets.json
+*.key
+*.pem
+*.p12
+*.pfx

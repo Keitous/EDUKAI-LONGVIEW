@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const session = require("express-session");
 const connectPgSimple = require("connect-pg-simple");
@@ -17,7 +17,9 @@ function createCloudSessionMiddleware(pool) {
     store: new PgSession({
       pool,
       tableName: "edukai_cloud_sessions",
-      createTableIfMissing: true
+      schemaName: "public",
+      createTableIfMissing:
+        process.env.EDUKAI_V03_CLOUD_PROVIDER !== "neon"
     }),
     secret,
     resave: false,

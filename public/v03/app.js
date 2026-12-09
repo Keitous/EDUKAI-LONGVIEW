@@ -693,7 +693,17 @@ function openReview(card, recId, decision) {
     }catch(e){if(state.selected===id)notify(e.message,true);}
   }
   $("login-form").addEventListener("submit",async ev=>{ev.preventDefault();const button=ev.currentTarget.querySelector("button");button.disabled=true;
-    try{await request("/login",{method:"POST",body:JSON.stringify({identifier:$("identifier").value.trim(),password:$("password").value})});$("password").value="";showDashboard();await loadLearners();notify("Connexion enseignant réussie.");}
+    try{const cloudLogin = await request("/login",{method:"POST",body:JSON.stringify({identifier:$("identifier").value.trim(),password:$("password").value})});
+    $("password").value="";
+    if (!cloudLogin || cloudLogin.authenticated !== true || cloudLogin.teacher?.role !== "enseignant") {
+      throw new Error(document.documentElement.lang === "en" ? "Authentication not confirmed." : "Authentification non confirmee.");
+    }
+    const cloudSession = await request("/session",{method:"GET",cache:"no-store"});
+    if (!cloudSession || cloudSession.authenticated !== true || cloudSession.teacher?.role !== "enseignant" || !cloudSession.teacher.id_enseignant || cloudSession.teacher.id_enseignant !== cloudLogin.teacher.id_enseignant) {
+      throw new Error(document.documentElement.lang === "en" ? "Session not confirmed." : "Session non confirmee.");
+    }
+    window.location.replace("/nairobi-excellence/");
+    return;}
     catch(e){notify(e.message,true);}finally{button.disabled=false;$("password").value="";}
   });
   $("refresh").addEventListener("click",()=>state.selected&&selectLearner(state.selected));

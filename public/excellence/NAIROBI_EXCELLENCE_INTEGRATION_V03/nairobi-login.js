@@ -1,100 +1,238 @@
 "use strict";
 
-(function () {
-  function init() {
-    const api = window.NairobiV03API;
-    const language = document.getElementById("language-select");
-    const form = document.getElementById("login-form");
-    const identifier = document.getElementById("identifier");
-    const password = document.getElementById("password");
-    const submit = document.getElementById("submit");
-    const status = document.getElementById("status");
-    const toggle = document.getElementById("toggle-password");
+(() => {
 
-    if (!api || !form || !language) {
-      console.error("EDUKAI : modules de connexion indisponibles.");
-      return;
-    }
+    const DASHBOARD = "/nairobi-excellence/";
 
-    function translate() {
-      const lang = language.value === "en" ? "en" : "fr";
-      document.documentElement.lang = lang;
+    const byId = id => document.getElementById(id);
 
-      document.querySelectorAll("[data-fr][data-en]")
-        .forEach(node => {
-          node.textContent = node.dataset[lang];
+    function init() {
+
+        const form = byId("login-form");
+        const language = byId("language-select");
+        const identifier = byId("identifier");
+        const password = byId("password");
+        const submit = byId("submit");
+        const status = byId("status");
+        const toggle = byId("toggle-password");
+
+        if (
+            !form || !language || !identifier ||
+            !password || !submit || !status || !toggle
+        ) {
+            return;
+        }
+
+        let busy = false;
+
+        const text = (fr, en) =>
+            language.value === "en" ? en : fr;
+
+        function translate() {
+
+            const lang = language.value === "en" ? "en" : "fr";
+
+            document.documentElement.lang = lang;
+
+            document.querySelectorAll("[data-fr][data-en]")
+                .forEach(element => {
+                    element.textContent = element.dataset[lang];
+                });
+
+            toggle.setAttribute(
+                "aria-label",
+                password.type === "password"
+                    ? text("Afficher le mot de passe", "Show password")
+                    : text("Masquer le mot de passe", "Hide password")
+            );
+        }
+
+        // Seule la preference linguistique est conservee.
+
+        try {
+            const saved = sessionStorage.getItem(
+                "edukai-nairobi-language"
+            );
+
+            if (saved === "fr" || saved === "en") {
+                language.value = saved;
+            }
+        } catch {}
+
+        language.addEventListener("change", () => {
+
+            try {
+                sessionStorage.setItem(
+                    "edukai-nairobi-language",
+                    language.value
+                );
+            } catch {}
+
+            translate();
         });
 
-      toggle.setAttribute(
-        "aria-label",
-        lang === "en" ? "Show password" : "Afficher le mot de passe"
-      );
-    }
+        toggle.addEventListener("click", () => {
 
-    language.addEventListener("change", () => {
-      sessionStorage.setItem("edukai-nairobi-language", language.value);
-      translate();
-    });
+            password.type = password.type === "password"
+                ? "text"
+                : "password";
 
-    const savedLanguage = sessionStorage.getItem("edukai-nairobi-language");
-    if (savedLanguage === "en" || savedLanguage === "fr") {
-      language.value = savedLanguage;
-    }
+            translate();
+        });
 
-    toggle.addEventListener("click", () => {
-      password.type =
-        password.type === "password" ? "text" : "password";
-    });
+        // Les identifiants transitent uniquement vers notre API.
 
-    async function checkSession() {
-      try {
-        const session = await api.getSession();
-        if (session.authenticated) {
-          window.location.replace("./index.html");
+        async function request(path, options = {}) {
+
+            const controller = new AbortController();
+
+            const timeout = setTimeout(
+                () => controller.abort(),
+                20000
+            );
+
+            try {
+
+                const response = await fetch("/api/v03" + path, {
+                    ...options,
+                    credentials: "same-origin",
+                    cache: "no-store",
+                    redirect: "error",
+                    signal: controller.signal,
+                    headers: {
+                        Accept: "application/json",
+                        ...(options.body
+                            ? {"Content-Type": "application/json"}
+                            : {})
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error("REQUEST_FAILED");
+                }
+
+                return await response.json();
+
+            } finally {
+                clearTimeout(timeout);
+            }
         }
-      } catch (error) {
-        status.textContent = "Session indisponible / Session unavailable";
-      }
+
+        function validTeacher(result) {
+
+            return result?.authenticated === true &&
+                result.teacher?.role === "enseignant" &&
+                Boolean(result.teacher.id_enseignant);
+        }
+
+        async function restoreSession() {
+
+            submit.disabled = true;
+
+            try {
+
+                const session = await request("/session");
+
+                if (validTeacher(session)) {
+                    window.location.replace(DASHBOARD);
+                    return;
+                }
+
+            } catch {
+                // Une session absente ne donne aucun acces.
+            }
+
+            submit.disabled = false;
+        }
+
+        form.addEventListener("submit", async event => {
+
+            event.preventDefault();
+
+            if (busy) return;
+
+            if (!identifier.value.trim() || !password.value) {
+                status.textContent = text(
+                    "Veuillez renseigner les deux champs.",
+                    "Please complete both fields."
+                );
+                return;
+            }
+
+            busy = true;
+            submit.disabled = true;
+
+            status.textContent = text(
+                "Connexion en cours...",
+                "Signing in..."
+            );
+
+            try {
+
+                const login = await request("/login", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        identifier: identifier.value.trim(),
+                        password: password.value
+                    })
+                });
+
+                password.value = "";
+
+                if (!validTeacher(login)) {
+                    throw new Error("AUTHENTICATION_NOT_CONFIRMED");
+                }
+
+                // Confirmer la session reelle et la meme identite.
+
+                const session = await request("/session");
+
+                if (
+                    !validTeacher(session) ||
+                    session.teacher.id_enseignant !==
+                        login.teacher.id_enseignant
+                ) {
+                    throw new Error("SESSION_NOT_CONFIRMED");
+                }
+
+                status.textContent = text(
+                    "Connexion reussie.",
+                    "Successfully signed in."
+                );
+
+                window.location.replace(DASHBOARD);
+
+            } catch {
+
+                status.textContent = text(
+                    "Connexion impossible. Verifiez vos identifiants.",
+                    "Unable to sign in. Check your credentials."
+                );
+
+            } finally {
+
+                password.value = "";
+                password.type = "password";
+
+                busy = false;
+                submit.disabled = false;
+
+                translate();
+            }
+        });
+
+        translate();
+        restoreSession();
     }
 
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      submit.disabled = true;
-
-      try {
-        const result = await api.login(
-          identifier.value.trim(),
-          password.value
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            init,
+            {once: true}
         );
+    } else {
+        init();
+    }
 
-        password.value = "";
-
-        if (result.authenticated === true) {
-          window.location.replace("./index.html");
-        } else {
-          status.textContent =
-            language.value === "en"
-              ? "Authentication failed."
-              : "Échec de l'authentification.";
-        }
-      } catch (error) {
-        password.value = "";
-        status.textContent =
-          language.value === "en"
-            ? "Unable to sign in."
-            : "Connexion impossible.";
-      } finally {
-        submit.disabled = false;
-      }
-    });
-
-    translate();
-    checkSession();
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init, {once:true});
-  } else {
-    init();
-  }
 })();

@@ -1,4 +1,22 @@
-﻿function retrieveEvidence(learner, metric) {
+const { prepareAcademicChronology, mergeMissingYears } = require("./academic-chronology");
+
+function normalizeLongitudinalValue(rawValue) {
+  if (
+    typeof rawValue !== "number" &&
+    typeof rawValue !== "string"
+  ) return null;
+
+  if (
+    typeof rawValue === "string" &&
+    rawValue.trim() === ""
+  ) return null;
+
+  const value = Number(rawValue);
+
+  return Number.isFinite(value) ? value : null;
+}
+
+function retrieveEvidence(learner, metric) {
   if (!learner || !Array.isArray(learner.records)) {
     throw new Error(
       "Valid learner records are required."
@@ -24,21 +42,19 @@
   }
 
   /*
-   * Preserve missing values explicitly.
-   * Never convert null, undefined or an empty value
-   * into the numerical value 0.
+   * Preserve missing and invalid values as null.
+   * Accept only finite numbers and numeric strings.
+   * Never convert invalid observations into zero.
    */
-  const evidence = learner.records.map(
+  const chronology = prepareAcademicChronology(learner.records);
+
+  const evidence = chronology.records.map(
     (record) => {
       const rawValue =
         record[normalizedMetric];
 
       const value =
-        rawValue === null ||
-        rawValue === undefined ||
-        rawValue === ""
-          ? null
-          : Number(rawValue);
+        normalizeLongitudinalValue(rawValue);
 
       return {
         year: record.year,
@@ -58,13 +74,12 @@
       Number.isFinite(item.value)
   );
 
-  const missingYears = evidence
-    .filter(
-      (item) => item.value === null
-    )
-    .map(
-      (item) => item.year
-    );
+  const missingYears = mergeMissingYears(
+    chronology.missingYears,
+    evidence
+      .filter(item => item.value === null)
+      .map(item => item.year)
+  );
 
   const observationsUsed =
     validEvidence.length;
@@ -92,8 +107,7 @@
     change = last - first;
 
     confidence =
-      validEvidence.length ===
-      evidence.length
+      missingYears.length === 0
         ? "high"
         : "limited";
   } else if (

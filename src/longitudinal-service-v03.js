@@ -1,5 +1,8 @@
 "use strict";
 
+const { prepareAcademicChronology, mergeMissingYears } = require("./academic-chronology");
+
+
 const {
   getLearnerById
 } = require("./data/learner-store-v03");
@@ -11,14 +14,31 @@ const SUBJECTS = [
   ["attendance", "Assiduite"]
 ];
 
+function normalizeLongitudinalValue(rawValue) {
+  if (
+    typeof rawValue !== "number" &&
+    typeof rawValue !== "string"
+  ) return null;
+
+  if (
+    typeof rawValue === "string" &&
+    rawValue.trim() === ""
+  ) return null;
+
+  const value = Number(rawValue);
+
+  return Number.isFinite(value) ? value : null;
+}
+
 async function analyzeLearner(id) {
   const learner = await getLearnerById(id);
 
   if (!learner) return null;
 
-  const records = [...learner.records].sort(
-    (a, b) => a.year.localeCompare(b.year)
-  );
+  const chronology =
+    prepareAcademicChronology(learner.records);
+
+  const records = chronology.records;
 
   if (records.length < 2) {
     return {
@@ -33,13 +53,10 @@ async function analyzeLearner(id) {
   const last = records[records.length - 1];
 
   const subjects = SUBJECTS.map(([key, label]) => {
-    const start = Number(first[key]);
-    const end = Number(last[key]);
+    const start = normalizeLongitudinalValue(first[key]);
+    const end = normalizeLongitudinalValue(last[key]);
 
-    if (!Number.isFinite(start) ||
-        !Number.isFinite(end) ||
-        first[key] == null ||
-        last[key] == null) {
+    if (start === null || end === null) {
       return {
         subject: key,
         label,
@@ -65,9 +82,10 @@ async function analyzeLearner(id) {
             Number.isFinite(item.change)
   );
 
-  const strongest = [...academic].sort(
-    (a, b) => b.change - a.change
-  )[0] || null;
+  const strongest = academic
+    .filter(item => item.change > 0)
+    .sort((a, b) => b.change - a.change)
+    [0] || null;
 
   const slowest = [...academic].sort(
     (a, b) => a.change - b.change
@@ -79,7 +97,13 @@ async function analyzeLearner(id) {
     period: {
       from: first.year,
       to: last.year,
-      yearsObserved: records.length
+      yearsObserved: records.length,
+      missingYears: chronology.missingYears
+    },
+    dataQuality: {
+      chronologyComplete:
+        chronology.missingYears.length === 0,
+      missingYears: chronology.missingYears
     },
     subjects,
     yearlyRecords: records.map(record => ({
