@@ -88,7 +88,7 @@
 
             const timeout = setTimeout(
                 () => controller.abort(),
-                20000
+                60000
             );
 
             try {
